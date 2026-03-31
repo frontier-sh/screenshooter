@@ -22,44 +22,27 @@
     <meta name="twitter:image" content="./og-image.svg">
 
     <!-- Favicon -->
-    <link rel="icon" type="image/svg+xml" href="./logo.svg">
+    <link rel="icon" type="image/svg+xml" href="./logo.png">
 
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
     <div class="app-layout">
-        <header class="app-header">
-            <div class="header-content">
-                <div class="header-left">
-                    <div class="logo-container">
-                        <img src="logo.svg" alt="Screenshooter Logo" class="logo">
-                        <div class="title-tagline">
-                            <h1>Screenshooter</h1>
-                            <p class="tagline">Create stunning social media images</p>
-                        </div>
-                    </div>
-                </div>
-                <div class="header-right">
-                    <a href="https://rivets.dev/?utm_source=screenshooter" class="cta-button" target="_blank" rel="noopener noreferrer">
-                        <span class="decoration decoration-tl"></span>
-                        <span class="decoration decoration-tr"></span>
-                        <span class="decoration decoration-bl"></span>
-                        <span class="decoration decoration-br"></span>
-                        Break free from your IDE with Rivets.dev →
-                    </a>
-                </div>
-            </div>
-        </header>
-
         <div class="app-body">
             <main class="canvas-area">
                 <input type="file" id="imageUpload" accept="image/*" style="display: none;">
                 <div class="canvas-wrapper">
                     <canvas id="canvas"></canvas>
+                    <div class="dof-marker" id="dofMarker">
+                        <div class="dof-ring"></div>
+                        <div class="dof-crosshair-h"></div>
+                        <div class="dof-crosshair-v"></div>
+                    </div>
                 </div>
             </main>
 
             <aside class="sidebar">
+                <div class="sidebar-scroll">
                 <!-- Canvas Size & Background -->
                 <div class="sidebar-section" data-section="canvas">
                     <button class="section-toggle" aria-expanded="true">
@@ -167,21 +150,6 @@
                             <input type="range" id="dofSize" min="10" max="80" value="50" step="1">
                         </div>
 
-                        <div class="control-group">
-                            <div class="range-header">
-                                <label for="dofFocusX">DoF Focus X</label>
-                                <span id="dofFocusXValue">50%</span>
-                            </div>
-                            <input type="range" id="dofFocusX" min="0" max="100" value="50" step="1">
-                        </div>
-
-                        <div class="control-group">
-                            <div class="range-header">
-                                <label for="dofFocusY">DoF Focus Y</label>
-                                <span id="dofFocusYValue">50%</span>
-                            </div>
-                            <input type="range" id="dofFocusY" min="0" max="100" value="50" step="1">
-                        </div>
                     </div>
                 </div>
 
@@ -232,6 +200,8 @@
                         </div>
                     </div>
                 </div>
+
+                </div><!-- end sidebar-scroll -->
 
                 <!-- Actions -->
                 <div class="sidebar-actions">

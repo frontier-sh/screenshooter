@@ -57,11 +57,15 @@ class SocialMediaImageCreator {
 	}
 
 	init() {
+		this.dofMarker = document.getElementById("dofMarker");
+		this.isDraggingDof = false;
+		this._dofFadeTimer = null;
 		this.setupEventListeners();
 		this.setupCanvasDragEvents();
 		this.setupCanvasDropZone();
 		this.setupCollapsibleSections();
 		this.setupMobileSidebar();
+		this.setupDofMarkerDrag();
 	}
 
 	// ─── Performance: batched rendering ───
@@ -161,30 +165,27 @@ class SocialMediaImageCreator {
 		document.getElementById("dofIntensity").addEventListener("input", (e) => {
 			this.currentSettings.dofIntensity = parseFloat(e.target.value);
 			document.getElementById("dofIntensityValue").textContent = `${e.target.value}px`;
+			this.updateDofMarkerVisibility();
+			this.showDofMarker();
 			this.requestDraw();
 			this.debouncedSave();
+		});
+		document.getElementById("dofIntensity").addEventListener("change", () => {
+			this.scheduleDofFade();
 		});
 
 		document.getElementById("dofSize").addEventListener("input", (e) => {
 			this.currentSettings.dofSize = parseInt(e.target.value);
 			document.getElementById("dofSizeValue").textContent = `${e.target.value}%`;
+			this.positionDofMarker();
+			this.showDofMarker();
 			this.requestDraw();
 			this.debouncedSave();
+		});
+		document.getElementById("dofSize").addEventListener("change", () => {
+			this.scheduleDofFade();
 		});
 
-		document.getElementById("dofFocusX").addEventListener("input", (e) => {
-			this.currentSettings.dofFocusX = parseInt(e.target.value);
-			document.getElementById("dofFocusXValue").textContent = `${e.target.value}%`;
-			this.requestDraw();
-			this.debouncedSave();
-		});
-
-		document.getElementById("dofFocusY").addEventListener("input", (e) => {
-			this.currentSettings.dofFocusY = parseInt(e.target.value);
-			document.getElementById("dofFocusYValue").textContent = `${e.target.value}%`;
-			this.requestDraw();
-			this.debouncedSave();
-		});
 
 		// Text controls
 		document.getElementById("titleText").addEventListener("input", (e) => {
@@ -313,6 +314,160 @@ class SocialMediaImageCreator {
 		overlay.addEventListener("click", closeSidebar);
 	}
 
+	setupDofMarkerDrag() {
+		const marker = this.dofMarker;
+		const ring = marker.querySelector(".dof-ring");
+		this._dofMode = null; // "move" or "resize"
+		const EDGE_THRESHOLD = 12; // px from edge to trigger resize
+
+		const isNearEdge = (e) => {
+			const rect = this.canvas.getBoundingClientRect();
+			const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+			const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+			const focusPxX = rect.left + (this.currentSettings.dofFocusX / 100) * rect.width;
+			const focusPxY = rect.top + (this.currentSettings.dofFocusY / 100) * rect.height;
+			const dx = clientX - focusPxX;
+			const dy = clientY - focusPxY;
+			const dist = Math.sqrt(dx * dx + dy * dy);
+			const markerW = marker.offsetWidth / 2;
+			const markerH = marker.offsetHeight / 2;
+			const avgRadius = (markerW + markerH) / 2;
+			return Math.abs(dist - avgRadius) < EDGE_THRESHOLD;
+		};
+
+		// Hover cursor feedback
+		ring.addEventListener("mousemove", (e) => {
+			if (this.isDraggingDof) return;
+			if (isNearEdge(e)) {
+				marker.classList.add("resize-hover");
+			} else {
+				marker.classList.remove("resize-hover");
+			}
+		});
+
+		ring.addEventListener("mouseleave", () => {
+			if (!this.isDraggingDof) {
+				marker.classList.remove("resize-hover");
+				this.scheduleDofFade();
+			}
+		});
+
+		ring.addEventListener("mouseenter", () => {
+			this.showDofMarker();
+		});
+
+		const startDrag = (e) => {
+			e.preventDefault();
+			e.stopPropagation();
+			this.showDofMarker();
+			this.isDraggingDof = true;
+			if (isNearEdge(e)) {
+				this._dofMode = "resize";
+				marker.classList.add("resizing");
+			} else {
+				this._dofMode = "move";
+				marker.classList.add("dragging");
+			}
+		};
+
+		const doDrag = (e) => {
+			if (!this.isDraggingDof) return;
+			e.preventDefault();
+			const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+			const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+			const rect = this.canvas.getBoundingClientRect();
+
+			if (this._dofMode === "move") {
+				const pctX = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+				const pctY = Math.max(0, Math.min(100, ((clientY - rect.top) / rect.height) * 100));
+				this.currentSettings.dofFocusX = Math.round(pctX);
+				this.currentSettings.dofFocusY = Math.round(pctY);
+			} else {
+				// Resize: distance from focus center to cursor, mapped to dofSize %
+				const focusPxX = rect.left + (this.currentSettings.dofFocusX / 100) * rect.width;
+				const focusPxY = rect.top + (this.currentSettings.dofFocusY / 100) * rect.height;
+				const dx = clientX - focusPxX;
+				const dy = clientY - focusPxY;
+				// Normalize by displayed canvas half-dimensions to get percentage
+				const normDx = dx / (rect.width / 2);
+				const normDy = dy / (rect.height / 2);
+				const dist = Math.sqrt(normDx * normDx + normDy * normDy);
+				const newSize = Math.round(Math.max(10, Math.min(80, dist * 100)));
+				this.currentSettings.dofSize = newSize;
+				document.getElementById("dofSize").value = newSize;
+				document.getElementById("dofSizeValue").textContent = `${newSize}%`;
+			}
+
+			this.positionDofMarker();
+			this.requestDraw(false);
+			this.debouncedSave();
+		};
+
+		const endDrag = () => {
+			if (!this.isDraggingDof) return;
+			this.isDraggingDof = false;
+			this._dofMode = null;
+			marker.classList.remove("dragging", "resizing", "resize-hover");
+			this.drawCanvas();
+			this.debouncedSave();
+			this.scheduleDofFade();
+		};
+
+		ring.addEventListener("mousedown", startDrag);
+		ring.addEventListener("touchstart", startDrag);
+		document.addEventListener("mousemove", doDrag);
+		document.addEventListener("touchmove", doDrag, { passive: false });
+		document.addEventListener("mouseup", endDrag);
+		document.addEventListener("touchend", endDrag);
+	}
+
+	updateDofMarkerVisibility() {
+		if (this.currentSettings.dofIntensity > 0) {
+			this.dofMarker.classList.add("active");
+			this.positionDofMarker();
+			this.scheduleDofFade();
+		} else {
+			this.dofMarker.classList.remove("active");
+			clearTimeout(this._dofFadeTimer);
+			this.dofMarker.classList.remove("faded");
+		}
+	}
+
+	positionDofMarker() {
+		const rect = this.canvas.getBoundingClientRect();
+		const wrapper = this.canvas.closest(".canvas-wrapper");
+		const wrapperRect = wrapper.getBoundingClientRect();
+		const canvasLeft = rect.left - wrapperRect.left;
+		const canvasTop = rect.top - wrapperRect.top;
+
+		// Position center
+		const x = canvasLeft + (this.currentSettings.dofFocusX / 100) * rect.width;
+		const y = canvasTop + (this.currentSettings.dofFocusY / 100) * rect.height;
+		this.dofMarker.style.left = `${x}px`;
+		this.dofMarker.style.top = `${y}px`;
+
+		// Size: dofSize is a % of half the canvas dimension, map to displayed pixels
+		const sizeRatio = this.currentSettings.dofSize / 100;
+		const displayW = sizeRatio * rect.width;
+		const displayH = sizeRatio * rect.height;
+		this.dofMarker.style.width = `${displayW}px`;
+		this.dofMarker.style.height = `${displayH}px`;
+	}
+
+	showDofMarker() {
+		clearTimeout(this._dofFadeTimer);
+		this.dofMarker.classList.remove("faded");
+	}
+
+	scheduleDofFade() {
+		clearTimeout(this._dofFadeTimer);
+		this._dofFadeTimer = setTimeout(() => {
+			if (!this.isDraggingDof) {
+				this.dofMarker.classList.add("faded");
+			}
+		}, 1500);
+	}
+
 	handleFileUpload(event) {
 		const file = event.target.files[0];
 		if (file && file.type.startsWith("image/")) {
@@ -397,6 +552,7 @@ class SocialMediaImageCreator {
 		}
 
 		this.drawText();
+		this.updateDofMarkerVisibility();
 	}
 
 	// Lightweight render for drag interactions (skip grain)
@@ -652,8 +808,6 @@ class SocialMediaImageCreator {
 		document.getElementById("grain").value = 0;
 		document.getElementById("dofIntensity").value = 0;
 		document.getElementById("dofSize").value = 50;
-		document.getElementById("dofFocusX").value = 50;
-		document.getElementById("dofFocusY").value = 50;
 		document.getElementById("titleText").value = "";
 		document.getElementById("bodyText").value = "";
 		document.getElementById("textColor").value = "#ffffff";
@@ -672,8 +826,6 @@ class SocialMediaImageCreator {
 		document.getElementById("grainValue").textContent = "0%";
 		document.getElementById("dofIntensityValue").textContent = "0px";
 		document.getElementById("dofSizeValue").textContent = "50%";
-		document.getElementById("dofFocusXValue").textContent = "50%";
-		document.getElementById("dofFocusYValue").textContent = "50%";
 		document.getElementById("titleSizeValue").textContent = "48px";
 		document.getElementById("bodySizeValue").textContent = "24px";
 
@@ -733,8 +885,6 @@ class SocialMediaImageCreator {
 		document.getElementById("grain").value = this.currentSettings.grain;
 		document.getElementById("dofIntensity").value = this.currentSettings.dofIntensity;
 		document.getElementById("dofSize").value = this.currentSettings.dofSize;
-		document.getElementById("dofFocusX").value = this.currentSettings.dofFocusX;
-		document.getElementById("dofFocusY").value = this.currentSettings.dofFocusY;
 		document.getElementById("titleText").value = this.currentSettings.titleText;
 		document.getElementById("bodyText").value = this.currentSettings.bodyText;
 		document.getElementById("textColor").value = this.currentSettings.textColor;
@@ -752,8 +902,6 @@ class SocialMediaImageCreator {
 		document.getElementById("grainValue").textContent = `${this.currentSettings.grain}%`;
 		document.getElementById("dofIntensityValue").textContent = `${this.currentSettings.dofIntensity}px`;
 		document.getElementById("dofSizeValue").textContent = `${this.currentSettings.dofSize}%`;
-		document.getElementById("dofFocusXValue").textContent = `${this.currentSettings.dofFocusX}%`;
-		document.getElementById("dofFocusYValue").textContent = `${this.currentSettings.dofFocusY}%`;
 		document.getElementById("titleSizeValue").textContent = `${this.currentSettings.titleSize}px`;
 		document.getElementById("bodySizeValue").textContent = `${this.currentSettings.bodySize}px`;
 	}
@@ -801,7 +949,7 @@ class SocialMediaImageCreator {
 	}
 
 	startDrag(e) {
-		if (!this.uploadedImage) return;
+		if (!this.uploadedImage || this.isDraggingDof) return;
 
 		this.isDragging = true;
 		this.canvas.style.cursor = "grabbing";
