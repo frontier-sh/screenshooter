@@ -12,6 +12,7 @@ Built entirely by Claude — initially with Sonnet 4, later improved with Opus 4
 - **Text overlays**: title + body with customizable color, size, and alignment
 - **Export** as PNG
 - **Settings persistence** via localStorage
+- **Agent skill** so AI agents can make images for you
 
 ## Usage
 
@@ -19,6 +20,26 @@ Built entirely by Claude — initially with Sonnet 4, later improved with Opus 4
 2. Upload an image (click or drag-and-drop)
 3. Choose a canvas size, adjust effects, add text
 4. Click "Download PNG"
+
+## Using it from AI agents
+
+Screenshooter publishes an [Agent Skill](https://screenshooter.frontier.sh/skill/SKILL.md).
+Give your agent this prompt:
+
+> Read the Screenshooter skill at https://screenshooter.frontier.sh/skill/SKILL.md and use it to make a social image from `screenshot.png`
+
+Or install it permanently in Claude Code:
+
+```bash
+mkdir -p ~/.claude/skills/screenshooter/scripts
+curl -fsSL https://screenshooter.frontier.sh/skill/SKILL.md -o ~/.claude/skills/screenshooter/SKILL.md
+curl -fsSL https://screenshooter.frontier.sh/skill/scripts/render.mjs -o ~/.claude/skills/screenshooter/scripts/render.mjs
+```
+
+The skill drives the real app through `window.screenshooter` (`reset`, `setSettings`,
+`setImage`, `exportPNG`, `getSettings`), either with its own zero-dependency headless
+Chrome script or with whatever browser tools the agent already has. Rendering still
+happens entirely in the browser, on the agent's machine.
 
 ## Technical Details
 

@@ -465,6 +465,59 @@ button:hover {
     color: #aaa;
 }
 
+/* ─── Agent Notice ─── */
+
+.agent-notice {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: calc(100% - 380px);
+    padding: 6px 6px 6px 12px;
+    background: rgba(26, 26, 26, 0.95);
+    border: 1px solid #333;
+    border-radius: 8px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    font-size: 12px;
+    color: #888;
+}
+
+.agent-notice[hidden] {
+    display: none;
+}
+
+.agent-notice a {
+    color: #ddd;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    white-space: nowrap;
+}
+
+.agent-notice a:hover {
+    color: #fff;
+}
+
+.agent-notice button {
+    padding: 4px 8px;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.agent-notice .agent-notice-close {
+    border-color: transparent;
+    background: transparent;
+    font-size: 16px;
+    line-height: 1;
+    color: #666;
+}
+
+.agent-notice .agent-notice-close:hover {
+    color: #ccc;
+}
+
 /* ─── Mobile Sidebar Toggle ─── */
 
 .sidebar-toggle-mobile {
@@ -545,5 +598,20 @@ button:hover {
 
     .canvas-area {
         padding: 12px;
+    }
+
+    .agent-notice {
+        top: 12px;
+        left: 12px;
+        right: 12px;
+        max-width: none;
+    }
+
+    .agent-notice-text {
+        display: none;
+    }
+
+    .agent-notice .agent-notice-close {
+        margin-left: auto;
     }
 }

@@ -1,0 +1,6 @@
+/skill/*
+  Access-Control-Allow-Origin: *
+/skill/*.md
+  Content-Type: text/markdown; charset=utf-8
+/skill/*.mjs
+  Content-Type: text/javascript; charset=utf-8

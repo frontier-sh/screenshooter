@@ -5,6 +5,8 @@ class SocialMediaImageCreator {
 		this.uploadedImage = null;
 		this.currentSettings = {
 			canvasSize: "opengraph",
+			customWidth: 1200,
+			customHeight: 630,
 			skewX: 5,
 			skewY: 5.5,
 			grayscale: 100,
@@ -52,6 +54,9 @@ class SocialMediaImageCreator {
 
 		this.init();
 		this.loadSettings();
+		// Sync controls even on a first visit, so they match the defaults above
+		// rather than the HTML's initial values.
+		this.applySettingsToUI();
 		this.updateCanvasSize();
 		this.drawCanvas();
 	}
@@ -104,18 +109,22 @@ class SocialMediaImageCreator {
 			this.debouncedSave();
 		});
 
-		document.getElementById("customWidth").addEventListener("input", () => {
+		document.getElementById("customWidth").addEventListener("input", (e) => {
+			this.currentSettings.customWidth = parseInt(e.target.value) || 1200;
 			if (this.currentSettings.canvasSize === "custom") {
 				this.updateCanvasSize();
 				this.requestDraw();
 			}
+			this.debouncedSave();
 		});
 
-		document.getElementById("customHeight").addEventListener("input", () => {
+		document.getElementById("customHeight").addEventListener("input", (e) => {
+			this.currentSettings.customHeight = parseInt(e.target.value) || 630;
 			if (this.currentSettings.canvasSize === "custom") {
 				this.updateCanvasSize();
 				this.requestDraw();
 			}
+			this.debouncedSave();
 		});
 
 		// Effect controls
@@ -477,31 +486,92 @@ class SocialMediaImageCreator {
 
 	loadImage(file) {
 		const reader = new FileReader();
-		reader.onload = (e) => {
-			const img = new Image();
-			img.onload = () => {
-				this.uploadedImage = img;
-				this.updateCanvasCursor();
-				this.drawCanvas();
-			};
-			img.src = e.target.result;
-		};
+		reader.onload = (e) =>
+			this.setImageSource(e.target.result).catch((error) => console.warn(error.message));
 		reader.readAsDataURL(file);
 	}
 
+	// ─── Programmatic API ───
+	// Everything below is what agents drive via window.screenshooter (see skill/SKILL.md).
+	// It is deliberately the same code path the UI uses, so an agent-rendered
+	// PNG is pixel-identical to one a human exports.
+
+	decodeImage(source) {
+		return new Promise((resolve, reject) => {
+			const img = new Image();
+			// Needed so a remote image doesn't taint the canvas and break toDataURL().
+			if (/^https?:/i.test(source)) img.crossOrigin = "anonymous";
+			img.onload = () => resolve(img);
+			img.onerror = () => reject(new Error(`Could not load image: ${String(source).slice(0, 120)}`));
+			img.src = source;
+		});
+	}
+
+	// crop is in source-image pixels: { x, y, width, height }
+	cropImage(img, crop) {
+		const x = Math.max(0, Math.min(img.width, Math.round(crop.x ?? 0)));
+		const y = Math.max(0, Math.min(img.height, Math.round(crop.y ?? 0)));
+		const width = Math.max(1, Math.min(img.width - x, Math.round(crop.width ?? img.width - x)));
+		const height = Math.max(1, Math.min(img.height - y, Math.round(crop.height ?? img.height - y)));
+
+		const cropped = document.createElement("canvas");
+		cropped.width = width;
+		cropped.height = height;
+		const cropCtx = cropped.getContext("2d");
+		cropCtx.imageSmoothingEnabled = true;
+		cropCtx.imageSmoothingQuality = "high";
+		cropCtx.drawImage(img, x, y, width, height, 0, 0, width, height);
+		return cropped;
+	}
+
+	async setImageSource(source, crop = null) {
+		const img = await this.decodeImage(source);
+		this.uploadedImage = crop ? this.cropImage(img, crop) : img;
+		this.updateCanvasCursor();
+		this.drawCanvas();
+		return { width: this.uploadedImage.width, height: this.uploadedImage.height };
+	}
+
+	applySettings(partial) {
+		for (const [key, value] of Object.entries(partial || {})) {
+			if (value === undefined || value === null) continue;
+			if (!(key in this.currentSettings)) {
+				throw new Error(`Unknown setting: ${key}`);
+			}
+			this.currentSettings[key] = value;
+		}
+		this.applySettingsToUI();
+		this.updateCanvasSize();
+		this.drawCanvas();
+		this.saveSettings();
+		return this.getSettings();
+	}
+
+	getSettings() {
+		return {
+			...this.currentSettings,
+			width: this.canvas.width,
+			height: this.canvas.height,
+			hasImage: Boolean(this.uploadedImage),
+		};
+	}
+
+	exportPNG() {
+		// Force a full-quality render (grain included) before reading pixels back.
+		this.drawCanvas();
+		return this.canvas.toDataURL("image/png");
+	}
+
 	updateCanvasSize() {
-		const sizeSelect = document.getElementById("canvasSize");
 		const customInputs = document.getElementById("customSizeInputs");
 
-		if (sizeSelect.value === "custom") {
+		if (this.currentSettings.canvasSize === "custom") {
 			customInputs.style.display = "flex";
-			const width = parseInt(document.getElementById("customWidth").value) || 1200;
-			const height = parseInt(document.getElementById("customHeight").value) || 630;
-			this.canvas.width = width;
-			this.canvas.height = height;
+			this.canvas.width = this.currentSettings.customWidth || 1200;
+			this.canvas.height = this.currentSettings.customHeight || 630;
 		} else {
 			customInputs.style.display = "none";
-			const size = this.canvasSizes[sizeSelect.value];
+			const size = this.canvasSizes[this.currentSettings.canvasSize];
 			this.canvas.width = size.width;
 			this.canvas.height = size.height;
 		}
@@ -775,6 +845,8 @@ class SocialMediaImageCreator {
 	resetAll() {
 		this.currentSettings = {
 			canvasSize: "opengraph",
+			customWidth: 1200,
+			customHeight: 630,
 			skewX: 5,
 			skewY: 5.5,
 			grayscale: 100,
@@ -800,6 +872,8 @@ class SocialMediaImageCreator {
 		this.uploadedImage = null;
 
 		document.getElementById("canvasSize").value = "opengraph";
+		document.getElementById("customWidth").value = 1200;
+		document.getElementById("customHeight").value = 630;
 		document.getElementById("skewX").value = 5;
 		document.getElementById("skewY").value = 5.5;
 		document.getElementById("grayscale").value = 100;
@@ -877,6 +951,8 @@ class SocialMediaImageCreator {
 
 	applySettingsToUI() {
 		document.getElementById("canvasSize").value = this.currentSettings.canvasSize;
+		document.getElementById("customWidth").value = this.currentSettings.customWidth;
+		document.getElementById("customHeight").value = this.currentSettings.customHeight;
 		document.getElementById("skewX").value = this.currentSettings.skewX;
 		document.getElementById("skewY").value = this.currentSettings.skewY;
 		document.getElementById("grayscale").value = this.currentSettings.grayscale;
@@ -996,6 +1072,48 @@ class SocialMediaImageCreator {
 	}
 }
 
+// Tells people they can hand this tool to their AI agents.
+function setupAgentNotice() {
+	const notice = document.getElementById("agentNotice");
+	const dismissedKey = "agentNoticeDismissed";
+	if (!notice || localStorage.getItem(dismissedKey)) return;
+
+	const canonical = "https://screenshooter.frontier.sh/skill/SKILL.md";
+	const skillUrl = /^https?:$/.test(location.protocol) ? new URL("skill/SKILL.md", location.href).href : canonical;
+	const prompt = `Read the Screenshooter skill at ${skillUrl} and use it to make a social image from `;
+
+	const copyBtn = document.getElementById("agentNoticeCopy");
+	copyBtn.addEventListener("click", async () => {
+		try {
+			await navigator.clipboard.writeText(prompt);
+			copyBtn.textContent = "Copied";
+		} catch {
+			copyBtn.textContent = "Copy failed";
+		}
+		setTimeout(() => (copyBtn.textContent = "Copy prompt"), 1500);
+	});
+
+	document.getElementById("agentNoticeClose").addEventListener("click", () => {
+		notice.hidden = true;
+		localStorage.setItem(dismissedKey, "1");
+	});
+
+	notice.hidden = false;
+}
+
 document.addEventListener("DOMContentLoaded", () => {
-	new SocialMediaImageCreator();
+	const app = new SocialMediaImageCreator();
+	setupAgentNotice();
+
+	// Automation API for AI agents — documented in skill/SKILL.md.
+	window.screenshooter = {
+		ready: true,
+		app,
+		setImage: (source, crop) => app.setImageSource(source, crop),
+		setSettings: (settings) => app.applySettings(settings),
+		getSettings: () => app.getSettings(),
+		exportPNG: () => app.exportPNG(),
+		reset: () => app.resetAll(),
+		presets: Object.keys(app.canvasSizes),
+	};
 });
