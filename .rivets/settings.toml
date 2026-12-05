@@ -1,0 +1,12 @@
+[scripts]
+setup = "python3 --version && node --version"
+
+[scripts.run.dev]
+name = "Preview Screenshooter"
+command = 'exec python3 -m http.server "$RIVETS_PORT" --bind 127.0.0.1'
+preview = true
+default = true
+
+[scripts.run.check]
+name = "Check JavaScript syntax"
+command = "node --check script.js"
